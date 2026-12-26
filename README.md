@@ -63,3 +63,17 @@ lastcardTests/  rules tests (bots play 600 full games) and screen snapshots
 ```
 
 GitHub Actions runs the tests and builds the DMG on every push to `main`, and attaches it to any GitHub Release you publish.
+
+### Notarized builds
+
+Without signing secrets, CI builds an ad-hoc signed DMG. Add these five repository secrets (Settings → Secrets and variables → Actions) and every build on `main` is signed with the team's Developer ID, notarized by Apple and stapled, so it opens with no warning:
+
+| Secret | What goes in it |
+| --- | --- |
+| `MACOS_CERTIFICATE_P12` | Your **Developer ID Application** certificate exported from Keychain Access as a .p12, base64-encoded: `base64 -i DeveloperID.p12 \| pbcopy` |
+| `MACOS_CERTIFICATE_PASSWORD` | The password you set when exporting the .p12 |
+| `NOTARY_KEY_P8` | An App Store Connect API key (.p8), base64-encoded: `base64 -i AuthKey_XXXXXX.p8 \| pbcopy` |
+| `NOTARY_KEY_ID` | That key's Key ID |
+| `NOTARY_ISSUER_ID` | The Issuer ID shown above the keys list |
+
+To notarize locally instead: `xcrun notarytool store-credentials lastcard`, then `NOTARIZE=1 NOTARY_PROFILE=lastcard ./scripts/make-dmg.sh`.

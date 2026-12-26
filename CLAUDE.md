@@ -17,3 +17,7 @@ The project uses the classic `project.pbxproj` format with synchronized folders,
 - MultipeerConnectivity calls its delegates off the main thread; `PeerNetwork` hops every callback to the main actor in order.
 - `lastcard/Info.plist` only adds the Bonjour service and the local network prompt; the rest of Info.plist is generated from build settings. It is excluded from the target's resources.
 - Change a rule in the engine together with `lastcardTests/WhotEngineTests.swift` and the Rules screen.
+
+## Releases
+
+`scripts/make-dmg.sh` builds an ad-hoc signed DMG by default. With `NOTARIZE=1` it signs with the team's Developer ID (hardened runtime, timestamp, no `get-task-allow`), notarizes the app and the DMG, and staples both. CI does this when the signing secrets listed in the README exist.
