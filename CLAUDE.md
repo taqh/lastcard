@@ -8,7 +8,7 @@ xcodebuild -project lastcard.xcodeproj -scheme LastCard -destination 'platform=m
 
 ## Project format
 
-The project uses the classic `project.pbxproj` format with synchronized folders, like Hamza. GitHub's macOS runners only have Xcode 26, which can't read Xcode 27's newer project format, so don't convert it.
+The project uses the classic `project.pbxproj` format with synchronized folders, like Hamza. GitHub's macOS runners have Xcode 26 at newest, which can't read Xcode 27's newer project format, so don't convert it.
 
 ## Layout
 

@@ -11,16 +11,23 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    # GitHub's newest Macs carry Xcode 26, which reads this project's classic format.
-    runs-on: macos-26
+    # GitHub's Mac runners carry Xcode 26 at newest, which reads this project's
+    # classic format. macos-15 starts faster than macos-26 and has Xcode 26 too.
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Toolchain
+      - name: Pick the newest Xcode 26
         run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
           xcodebuild -version
           sw_vers
 
