@@ -1,0 +1,65 @@
+# Last Card 🃏🇳🇬
+
+**Naija Whot for your Macs.** Match the shape or the number, hit people with Pick Two and General Market, call *Last card!* in time, and be the first to empty your hand and shout *Check Up!*
+
+- **Play vs Computer** against bots with opinions (Mama Put, Oga Landlord, Aunty Nkechi…)
+- **Host or join a table**: 2 to 4 Macs over the same Wi-Fi, or just sitting next to each other (MultipeerConnectivity, no server, no accounts)
+- **Three modes**: Classic, Quick Fire and Owambe, plus house rules you can toggle (defend/stacking, 5 = Pick Three, Last Card rule, Tender, hand size, best of 3/5)
+- **A how-to-play page** in the app
+- Big animated call-outs, a hype-man voice, reactions (😂 🔥 Wahala! Oya!) and confetti when you win
+
+![Table](docs/screenshots/4-table.png)
+
+<p><img src="docs/screenshots/3-lobby.png" width="49%"> <img src="docs/screenshots/5-results.png" width="49%"></p>
+
+## Install
+
+1. Download **LastCard.dmg** from [Releases](../../releases/latest) (or the latest [build run](../../actions/workflows/build.yml)'s artifacts), open it and drag **LastCard** into **Applications**.
+2. The DMG build is ad-hoc signed, not notarized, so macOS blocks the first launch. Either:
+   - open it once, then **System Settings → Privacy & Security → Open Anyway**, or
+   - run `xattr -dr com.apple.quarantine /Applications/LastCard.app` in Terminal.
+3. Click **Allow** when macOS asks to find devices on your local network.
+
+Needs macOS 14 Sonoma or newer (Apple Silicon or Intel).
+
+## Playing together
+
+One Mac taps **Host a table** and picks the rules. Everyone else taps **Join a table** and picks it from the list. The host can fill empty seats with bots, then taps **Start the game**. The host's Mac holds the deck and referees every move, so nobody can see anyone else's hand. If someone leaves mid-game, a bot takes over their cards.
+
+## Rules (short version)
+
+| Card | Power |
+| --- | --- |
+| **1** Hold On | Play again |
+| **2** Pick Two | Next player picks 2 and misses their turn (defend with your own 2 if stacking is on) |
+| **5** Pick Three | House rule: same, but 3 |
+| **8** Suspension | Next player is skipped |
+| **14** General Market | Everyone else picks 1, you play again |
+| **20** WHOT | Wild: call the shape you need |
+
+Call **Last Card** (L) when you're down to two cards or pick two. When the market runs out it's **Tender**: lowest count wins (Stars count double, WHOT counts 20). Full rules are in the app.
+
+Shortcuts: **M** market · **L** last card · **1–5** pick a shape after a WHOT.
+
+## Development
+
+One Xcode project (`lastcard.xcodeproj`, scheme `LastCard`), SwiftUI, macOS 14 or later.
+
+```sh
+xcodebuild -project lastcard.xcodeproj -scheme LastCard -destination 'platform=macOS' test
+./scripts/make-dmg.sh              # universal, ad-hoc signed → dist/LastCard.dmg
+./scripts/snapshot-screens.sh out  # every screen and the app icon as PNGs
+```
+
+```
+lastcard/
+  App/        app entry, root navigation, settings model
+  Game/       the rules engine, bots and network messages (no UI, nonisolated)
+  Session/    one game session: solo, hosting or joining; MultipeerConnectivity
+  Screens/    Home, Setup, Lobby, Table, Rules
+  Design/     theme, cards, shared components, app icon
+  Sound/      sounds and the hype-man voice
+lastcardTests/  rules tests (bots play 600 full games) and screen snapshots
+```
+
+GitHub Actions runs the tests and builds the DMG on every push to `main`, and attaches it to any GitHub Release you publish.

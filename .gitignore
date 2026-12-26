@@ -1,0 +1,7 @@
+# Per-user Xcode state
+xcuserdata/
+.DS_Store
+
+# Local builds
+build/
+dist/
