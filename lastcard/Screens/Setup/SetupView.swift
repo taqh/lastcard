@@ -102,6 +102,7 @@ struct HouseRulesEditor: View {
                     Toggle("5 is Pick Three", isOn: $settings.pickThree)
                     Toggle("Must call Last Card or pick two", isOn: $settings.lastCardRule)
                     Toggle("Tender when the market finishes", isOn: $settings.tenderWhenMarketEmpty)
+                    Toggle("Combos: play all your cards of one number in a turn", isOn: $settings.playMultiple)
                 }
                 .toggleStyle(.switch)
                 VStack(alignment: .leading, spacing: 14) {

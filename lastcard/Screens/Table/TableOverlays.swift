@@ -9,15 +9,15 @@ struct BannerView: View {
         VStack(spacing: 6) {
             HStack(spacing: 14) {
                 if let suit = banner.suit {
-                    SuitGlyph(suit: suit, color: .white).frame(width: 54, height: 54)
+                    SuitGlyph(suit: suit, color: banner.textColor).frame(width: 54, height: 54)
                 }
                 Text(banner.title)
                     .font(.system(size: 64, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(banner.textColor)
                     .shadow(color: .black.opacity(0.3), radius: 0, y: 4)
             }
             if let sub = banner.subtitle {
-                Text(sub).font(Theme.rounded(20, .bold)).foregroundStyle(.white.opacity(0.92))
+                Text(sub).font(Theme.rounded(20, .bold)).foregroundStyle(banner.textColor.opacity(0.92))
             }
         }
         .padding(.horizontal, 42)

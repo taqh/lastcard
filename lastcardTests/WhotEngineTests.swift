@@ -120,12 +120,13 @@ struct WhotEngineTests {
     @Test("Forgetting Last Card costs two cards")
     func forgottenLastCard() throws {
         var e = WhotEngine(seats: seats(2), settings: .classic, seed: 1)
-        e.rig(hands: [[c(.circle, 3, 1), c(.star, 3, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
+        // Two different numbers, so this is never a combo.
+        e.rig(hands: [[c(.circle, 3, 1), c(.star, 4, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
         try e.play(playerId: "p0", cardId: 1)
         #expect(e.players[0].hand.count == 3)
 
         var f = WhotEngine(seats: seats(2), settings: .classic, seed: 1)
-        f.rig(hands: [[c(.circle, 3, 1), c(.star, 3, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
+        f.rig(hands: [[c(.circle, 3, 1), c(.star, 4, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
         try f.callLastCard(playerId: "p0")
         try f.play(playerId: "p0", cardId: 1)
         #expect(f.players[0].hand.count == 1)
@@ -170,6 +171,7 @@ struct WhotEngineTests {
         for game in 0..<600 {
             var settings = configs[game % configs.count]
             settings.tenderWhenMarketEmpty = game % 2 == 0
+            settings.playMultiple = game % 4 != 1
             let players = seats(2 + game % 3).map { seat -> Seat in
                 var s = seat
                 s.isBot = true
@@ -184,6 +186,7 @@ struct WhotEngineTests {
                 case let .play(cardId, suit): try e.play(playerId: id, cardId: cardId, calling: suit)
                 case .market: try e.goMarket(playerId: id)
                 case .lastCard: try e.callLastCard(playerId: id)
+                case .finishCombo: try e.finishCombo(playerId: id)
                 }
                 #expect(e.totalCards == 54)
                 moves += 1
@@ -191,5 +194,90 @@ struct WhotEngineTests {
             }
             #expect(e.result?.matchWinnerId != nil)
         }
+    }
+
+    // MARK: Combos
+
+    private var noLastCard: GameSettings {
+        var s = GameSettings.classic
+        s.lastCardRule = false
+        return s
+    }
+
+    @Test("Cards of one number can all go down in one turn")
+    func comboOfOneNumber() throws {
+        var e = WhotEngine(seats: seats(2), settings: noLastCard, seed: 1)
+        e.rig(hands: [[c(.star, 12, 1), c(.square, 13, 9), c(.circle, 12, 2), c(.triangle, 12, 3), c(.cross, 3, 4)], [c(.square, 4, 5)]],
+              top: c(.triangle, 12, 50), market: market(5))
+        try e.play(playerId: "p0", cardId: 1)
+        #expect(e.current == 0)
+        #expect(e.combo?.number == 12)
+        #expect(!e.canPlay(c(.square, 13, 9), by: 0))
+        #expect(e.canPlay(c(.circle, 12, 2), by: 0))
+        try e.play(playerId: "p0", cardId: 2)
+        try e.play(playerId: "p0", cardId: 3)
+        #expect(e.combo == nil)
+        #expect(e.current == 1)
+        #expect(e.pile.count == 4)
+        #expect(e.events.last(where: { $0.kind == .combo })?.amount == 3)
+    }
+
+    @Test("A combo can stop early with Done")
+    func comboStopsEarly() throws {
+        var e = WhotEngine(seats: seats(2), settings: noLastCard, seed: 1)
+        e.rig(hands: [[c(.star, 12, 1), c(.circle, 12, 2), c(.cross, 3, 4)], [c(.square, 4, 5)]],
+              top: c(.triangle, 12, 50), market: market(5))
+        try e.play(playerId: "p0", cardId: 1)
+        let early = failure { try e.goMarket(playerId: "p0") }
+        #expect(early == .finishComboFirst)
+        try e.finishCombo(playerId: "p0")
+        #expect(e.current == 1)
+        #expect(e.players[0].hand.contains { $0.id == 2 })
+    }
+
+    @Test("Two Pick Twos together make Pick Four")
+    func pickTwoCombo() throws {
+        var e = WhotEngine(seats: seats(2), settings: noLastCard, seed: 1)
+        e.rig(hands: [[c(.circle, 2, 1), c(.star, 2, 2), c(.cross, 5, 3)], [c(.square, 4, 5)]],
+              top: c(.circle, 7, 50), market: market(10))
+        try e.play(playerId: "p0", cardId: 1)
+        try e.play(playerId: "p0", cardId: 2)
+        #expect(e.pendingPick == 4)
+        #expect(e.current == 1)
+        try e.goMarket(playerId: "p1")
+        #expect(e.players[1].hand.count == 5)
+    }
+
+    @Test("Two Suspensions skip two players")
+    func suspensionCombo() throws {
+        var e = WhotEngine(seats: seats(4), settings: noLastCard, seed: 1)
+        e.rig(hands: [[c(.circle, 8, 1), c(.triangle, 8, 2), c(.cross, 5, 3)], [c(.square, 4, 5)], [c(.square, 5, 6)], [c(.square, 7, 7)]],
+              top: c(.circle, 7, 50), market: market(10))
+        try e.play(playerId: "p0", cardId: 1)
+        try e.play(playerId: "p0", cardId: 2)
+        #expect(e.current == 3)
+    }
+
+    @Test("With combos off, one card ends the turn")
+    func combosOff() throws {
+        var settings = noLastCard
+        settings.playMultiple = false
+        var e = WhotEngine(seats: seats(2), settings: settings, seed: 1)
+        e.rig(hands: [[c(.star, 12, 1), c(.circle, 12, 2), c(.cross, 3, 4)], [c(.square, 4, 5)]],
+              top: c(.triangle, 12, 50), market: market(5))
+        try e.play(playerId: "p0", cardId: 1)
+        #expect(e.combo == nil)
+        #expect(e.current == 1)
+    }
+
+    @Test("Emptying your hand mid-combo is Check Up")
+    func comboCheckUp() throws {
+        var e = WhotEngine(seats: seats(2), settings: .classic, seed: 1)
+        e.rig(hands: [[c(.star, 12, 1), c(.circle, 12, 2)], [c(.square, 4, 5)]], top: c(.triangle, 12, 50), market: market(5))
+        try e.callLastCard(playerId: "p0")
+        try e.play(playerId: "p0", cardId: 1)
+        try e.play(playerId: "p0", cardId: 2)
+        #expect(e.result?.winnerId == "p0")
+        #expect(e.result?.reason == .checkUp)
     }
 }

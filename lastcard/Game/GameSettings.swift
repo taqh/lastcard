@@ -53,16 +53,19 @@ nonisolated struct GameSettings: Codable, Hashable {
     var lastCardRule: Bool
     /// When the market runs out the round ends and the lowest count wins. Off = reshuffle the pile.
     var tenderWhenMarketEmpty: Bool
+    /// Play every card of one number in a single turn (three 12s, two Pick Twos…), or stop whenever.
+    var playMultiple: Bool
     /// Rounds in a match (1, 3 or 5). The match ends early once someone has a majority of wins.
     var rounds: Int
 
-    init(mode: GameMode, handSize: Int, defendPicks: Bool, pickThree: Bool, lastCardRule: Bool, tenderWhenMarketEmpty: Bool, rounds: Int) {
+    init(mode: GameMode, handSize: Int, defendPicks: Bool, pickThree: Bool, lastCardRule: Bool, tenderWhenMarketEmpty: Bool, playMultiple: Bool = true, rounds: Int) {
         self.mode = mode
         self.handSize = handSize
         self.defendPicks = defendPicks
         self.pickThree = pickThree
         self.lastCardRule = lastCardRule
         self.tenderWhenMarketEmpty = tenderWhenMarketEmpty
+        self.playMultiple = playMultiple
         self.rounds = rounds
     }
 
@@ -83,6 +86,7 @@ nonisolated struct GameSettings: Codable, Hashable {
         if defendPicks { parts.append("defend on") }
         if pickThree { parts.append("5 = Pick Three") }
         if lastCardRule { parts.append("Last Card rule") }
+        if playMultiple { parts.append("combos") }
         parts.append(tenderWhenMarketEmpty ? "Tender" : "reshuffle market")
         parts.append(rounds == 1 ? "1 round" : "best of \(rounds)")
         return parts.joined(separator: " · ")

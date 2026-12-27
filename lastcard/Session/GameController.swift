@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import MultipeerConnectivity
@@ -9,6 +10,7 @@ struct Banner: Identifiable, Equatable {
     let subtitle: String?
     let color: Color
     let suit: Suit?
+    var textColor: Color = .white
 }
 
 struct ReactionBubble: Identifiable, Equatable {
@@ -46,6 +48,8 @@ final class GameController: ObservableObject {
     @Published private(set) var joinState: JoinState = .browsing
     @Published var notice: Notice?
     @Published var toast: String?
+    /// True for a few seconds after you nudge someone, so nobody gets spammed.
+    @Published private(set) var nudgeCoolingDown = false
 
     let me: Seat
     private(set) var settings: GameSettings
@@ -57,6 +61,7 @@ final class GameController: ObservableObject {
     private var botWork: Task<Void, Never>?
     private var bannerWork: Task<Void, Never>?
     private var toastWork: Task<Void, Never>?
+    private var turnReminder: Task<Void, Never>?
     private var rng = SystemRandomNumberGenerator()
     private var closing = false
 
@@ -169,6 +174,8 @@ final class GameController: ObservableObject {
         case let .play(cardId, suit): apply(by: pid) { try $0.play(playerId: pid, cardId: cardId, calling: suit) }
         case .market: apply(by: pid) { try $0.goMarket(playerId: pid) }
         case .lastCard: apply(by: pid) { try $0.callLastCard(playerId: pid) }
+        case .finishCombo: apply(by: pid) { try $0.finishCombo(playerId: pid) }
+        case .nudge: relayNudge(from: pid)
         case let .react(text):
             let clean = String(text.prefix(12))
             showReaction(pid, clean)
@@ -256,6 +263,8 @@ final class GameController: ObservableObject {
         case let .table(s):
             joinState = .joined
             receive(s)
+        case let .nudge(fromId, toId):
+            if toId == me.id { showNudge(from: fromId) }
         case let .reaction(pid, text):
             showReaction(pid, text)
         case .tableFull:
@@ -284,6 +293,37 @@ final class GameController: ObservableObject {
 
     func goMarket() {
         if role == .client { sendToHost(.market) } else { apply(by: me.id) { try $0.goMarket(playerId: me.id) } }
+    }
+
+    /// Stop a combo early and let the cards played so far take effect.
+    func finishCombo() {
+        if role == .client { sendToHost(.finishCombo) } else { apply(by: me.id) { try $0.finishCombo(playerId: me.id) } }
+    }
+
+    /// Poke whoever is taking their time.
+    func nudge() {
+        guard let s = snapshot, s.phase == .playing, !s.isMyTurn, !nudgeCoolingDown,
+              let current = s.currentSeat, !current.isBot else { return }
+        nudgeCoolingDown = true
+        after(8) { [weak self] in self?.nudgeCoolingDown = false }
+        switch role {
+        case .client: sendToHost(.nudge)
+        case .host: relayNudge(from: me.id)
+        case .solo: break
+        }
+    }
+
+    private func relayNudge(from pid: String) {
+        guard let e = engine, e.phase == .playing else { return }
+        let target = e.currentSeat.id
+        guard target != pid, !e.currentSeat.isBot else { return }
+        showReaction(pid, "⏰ Oya!")
+        broadcast(.reaction(playerId: pid, text: "⏰ Oya!"))
+        if target == me.id {
+            showNudge(from: pid)
+        } else if let peer = peerSeats.first(where: { $0.value == target })?.key {
+            send(.nudge(fromId: pid, toId: target), to: peer)
+        }
     }
 
     func callLastCard() {
@@ -318,6 +358,7 @@ final class GameController: ObservableObject {
     func shutdown() {
         closing = true
         botWork?.cancel()
+        turnReminder?.cancel()
         switch role {
         case .client: sendToHost(.leave)
         case .host: broadcast(.closed("\(me.name) closed the table."))
@@ -347,6 +388,7 @@ final class GameController: ObservableObject {
         case .notYourTurn: showToast("Easy! It's not your turn yet")
         case .cannotPlayThat: showToast("That card doesn't match. Play a match or go to market")
         case .mustCallSuit: showToast("Pick a shape for your WHOT")
+        case .finishComboFirst: showToast("Finish your combo first: play another or tap Done")
         default: break
         }
     }
@@ -377,6 +419,7 @@ final class GameController: ObservableObject {
             case let .play(cardId, suit): try e.play(playerId: id, cardId: cardId, calling: suit)
             case .market: try e.goMarket(playerId: id)
             case .lastCard: try e.callLastCard(playerId: id)
+            case .finishCombo: try e.finishCombo(playerId: id)
             }
         } catch {
             try? e.goMarket(playerId: id)
@@ -393,9 +436,61 @@ final class GameController: ObservableObject {
             snapshot = s
         }
         let hadBanner = react(to: fresh, in: s)
-        if s.isMyTurn && !wasMyTurn && !hadBanner {
-            SoundBoard.shared.play(.turn, volume: 0.35)
+        if s.isMyTurn && !wasMyTurn {
+            promptTurn(afterBanner: hadBanner)
         }
+        scheduleTurnReminder(s)
+    }
+
+    // MARK: Whose turn
+
+    /// Make it impossible to miss that it's your turn: sound, voice, the Dock, and in
+    /// multiplayer a banner (the table also glows, see GameTableView).
+    private func promptTurn(afterBanner: Bool, reminder: Bool = false) {
+        let delay = afterBanner ? 1.6 : 0
+        after(delay) { [weak self] in
+            guard let self, let s = self.snapshot, s.isMyTurn else { return }
+            SoundBoard.shared.play(.turn, volume: reminder ? 0.8 : 0.65)
+            if self.role != .solo || reminder {
+                self.flash(Banner(title: reminder ? "STILL YOUR TURN!" : "YOUR TURN!",
+                                  subtitle: Self.turnHint(s), color: Theme.gold, suit: nil),
+                           for: 1.3, textColor: Theme.ink)
+                SoundBoard.shared.say(reminder ? "Still your turn" : "Your turn, \(self.me.name)")
+            }
+            if !NSApp.isActive { NSApp.requestUserAttention(reminder ? .criticalRequest : .informationalRequest) }
+        }
+    }
+
+    /// A gentle reminder if you sit on your turn, twice at most.
+    private func scheduleTurnReminder(_ s: TableSnapshot, attempt: Int = 0) {
+        turnReminder?.cancel()
+        guard s.isMyTurn, attempt < 2 else { return }
+        let key = s.events.last?.id
+        turnReminder = after(20) { [weak self] in
+            guard let self, let now = self.snapshot, now.isMyTurn, now.events.last?.id == key else { return }
+            self.promptTurn(afterBanner: false, reminder: true)
+            self.scheduleTurnReminder(now, attempt: attempt + 1)
+        }
+    }
+
+    private func showNudge(from pid: String) {
+        guard let s = snapshot, s.isMyTurn else { return }
+        let name = s.seat(pid)?.name ?? "Someone"
+        flash(Banner(title: "OYA, PLAY! ⏰", subtitle: "\(name) is waiting on you", color: Theme.coral, suit: nil), for: 1.8)
+        SoundBoard.shared.play(.turn, volume: 0.9)
+        SoundBoard.shared.say("Oya, play!")
+        if !NSApp.isActive { NSApp.requestUserAttention(.criticalRequest) }
+    }
+
+    static func turnHint(_ s: TableSnapshot) -> String {
+        if let n = s.comboNumber { return "Play another \(n), or tap Done" }
+        if s.pendingPick > 0 {
+            return s.playableIds.isEmpty ? "Go to market and pick \(s.pendingPick)" : "Defend with a \(s.defendNumber ?? 2), or pick \(s.pendingPick)"
+        }
+        if s.playableIds.isEmpty { return "Nothing matches, go to market" }
+        if let need = s.calledSuit { return "The table needs \(need.name)" }
+        if let top = s.topCard { return "Match \(top.suit.name) or \(top.number)" }
+        return "Play a card"
     }
 
     /// Sounds, voice and the big banner for whatever just happened. Returns true if a banner fired.
@@ -427,7 +522,7 @@ final class GameController: ObservableObject {
         case .whot: return 7
         case .defended, .pickTwo, .pickThree: return 6
         case .generalMarket, .suspension: return 5
-        case .holdOn: return 4
+        case .holdOn, .combo: return 4
         case .lastCard: return 3
         case .botTookSeat: return 2
         default: return 0
@@ -455,15 +550,17 @@ final class GameController: ObservableObject {
         case .defended:
             b = Banner(title: "DEFENDED!", subtitle: ev.text, color: Theme.purple, suit: nil)
             SoundBoard.shared.say("Defended! Pick \(ev.amount ?? 4)!")
-        case .pickTwo:
-            b = Banner(title: "PICK TWO!", subtitle: ev.text, color: Theme.wine, suit: nil)
-            SoundBoard.shared.say("Pick two!")
-        case .pickThree:
-            b = Banner(title: "PICK THREE!", subtitle: ev.text, color: Theme.wine, suit: nil)
-            SoundBoard.shared.say("Pick three!")
+        case .pickTwo, .pickThree:
+            let n = ev.amount ?? (ev.kind == .pickTwo ? 2 : 3)
+            b = Banner(title: "PICK \(Self.spelled(n).uppercased())!", subtitle: ev.text, color: Theme.wine, suit: nil)
+            SoundBoard.shared.say("Pick \(Self.spelled(n))!")
         case .generalMarket:
-            b = Banner(title: "GENERAL MARKET!", subtitle: "Everybody picks one", color: Theme.teal, suit: nil)
+            let n = ev.amount ?? 1
+            b = Banner(title: n > 1 ? "GENERAL MARKET ×\(n)!" : "GENERAL MARKET!", subtitle: n > 1 ? "Everybody picks \(n)" : "Everybody picks one", color: Theme.teal, suit: nil)
             SoundBoard.shared.say("General market!")
+        case .combo:
+            b = Banner(title: "COMBO ×\(ev.amount ?? 2)!", subtitle: ev.text, color: Theme.teal, suit: nil)
+            SoundBoard.shared.say("Combo!")
         case .suspension:
             b = Banner(title: "SUSPENSION!", subtitle: ev.text, color: Theme.purple, suit: nil)
             SoundBoard.shared.say("Suspension!")
@@ -478,10 +575,26 @@ final class GameController: ObservableObject {
         default:
             return
         }
+        flash(b, for: ev.kind == .checkUp ? 2.2 : 1.5)
+    }
+
+    private func flash(_ b: Banner, for seconds: Double, textColor: Color = .white) {
+        var b = b
+        b.textColor = textColor
         bannerWork?.cancel()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { banner = b }
-        bannerWork = after(ev.kind == .checkUp ? 2.2 : 1.5) { [weak self] in
+        bannerWork = after(seconds) { [weak self] in
             withAnimation(.easeOut(duration: 0.3)) { self?.banner = nil }
+        }
+    }
+
+    private static func spelled(_ n: Int) -> String {
+        switch n {
+        case 2: return "two"
+        case 3: return "three"
+        case 4: return "four"
+        case 6: return "six"
+        default: return "\(n)"
         }
     }
 
