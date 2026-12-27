@@ -308,7 +308,7 @@ nonisolated struct WhotEngine {
             let skipped = min(n, players.count - 1)
             let who = skipped == 1 ? "\(nextName) misses a turn" : "the next \(skipped) players miss a turn"
             log(.suspension, "\(name): Suspension! \(who)", player: p, card: card, amount: skipped)
-            advance(1 + n)
+            advance(1 + skipped)
         case .generalMarket:
             log(.generalMarket, n == 1 ? "\(name): General market! Everybody picks one" : "\(name): General market ×\(n)! Everybody picks \(n)", player: p, card: card, amount: n)
             for k in 1..<players.count {

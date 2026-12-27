@@ -39,6 +39,10 @@ nonisolated enum HostMessage: Codable, Hashable {
 }
 
 nonisolated enum Wire {
+    /// Raise this whenever the messages or the rules change in a way older apps can't follow.
+    /// Macs on different versions don't share a table. 1.0 sends no version at all.
+    static let version = "2"
+
     static func encode<T: Encodable>(_ value: T) -> Data? {
         try? JSONEncoder().encode(value)
     }

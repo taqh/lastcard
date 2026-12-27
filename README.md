@@ -22,7 +22,7 @@ Needs macOS 14 Sonoma or newer (Apple Silicon or Intel).
 
 ## Playing together
 
-One Mac taps **Host a table** and picks the rules. Everyone else taps **Join a table** and picks it from the list. The host can fill empty seats with bots, then taps **Start the game**. The host's Mac holds the deck and referees every move, so nobody can see anyone else's hand. If someone leaves mid-game, a bot takes over their cards.
+One Mac taps **Host a table** and picks the rules. Everyone else taps **Join a table** and picks it from the list. The host can fill empty seats with bots, then taps **Start the game**. The host's Mac holds the deck and referees every move, so nobody can see anyone else's hand. If someone leaves mid-game, a bot takes over their cards. Everyone at a table needs the same version of Last Card.
 
 ## Rules (short version)
 

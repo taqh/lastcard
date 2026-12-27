@@ -92,3 +92,20 @@ nonisolated struct GameSettings: Codable, Hashable {
         return parts.joined(separator: " · ")
     }
 }
+
+nonisolated extension GameSettings {
+    /// House rules saved by 1.0 have no `playMultiple`.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            mode: try c.decode(GameMode.self, forKey: .mode),
+            handSize: try c.decode(Int.self, forKey: .handSize),
+            defendPicks: try c.decode(Bool.self, forKey: .defendPicks),
+            pickThree: try c.decode(Bool.self, forKey: .pickThree),
+            lastCardRule: try c.decode(Bool.self, forKey: .lastCardRule),
+            tenderWhenMarketEmpty: try c.decode(Bool.self, forKey: .tenderWhenMarketEmpty),
+            playMultiple: try c.decodeIfPresent(Bool.self, forKey: .playMultiple) ?? true,
+            rounds: try c.decode(Int.self, forKey: .rounds)
+        )
+    }
+}

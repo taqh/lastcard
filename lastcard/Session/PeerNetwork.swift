@@ -4,6 +4,8 @@ import MultipeerConnectivity
 struct FoundTable: Identifiable, Hashable {
     let peer: MCPeerID
     let name: String
+    /// The table speaks the same `Wire.version` as this app.
+    let compatible: Bool
     var id: MCPeerID { peer }
 }
 
@@ -21,10 +23,10 @@ final class PeerNetwork: NSObject {
 
     var onData: ((Data, MCPeerID) -> Void)?
     var onState: ((MCPeerID, MCSessionState) -> Void)?
-    var onFound: ((MCPeerID, String) -> Void)?
+    var onFound: ((FoundTable) -> Void)?
     var onLost: ((MCPeerID) -> Void)?
     var onError: ((String) -> Void)?
-    var shouldAccept: ((MCPeerID) -> Bool)?
+    var shouldAccept: ((_ player: MCPeerID, _ compatible: Bool) -> Bool)?
 
     init(displayName: String) {
         var name = String(displayName.prefix(30))
@@ -36,7 +38,7 @@ final class PeerNetwork: NSObject {
     }
 
     func startAdvertising(tableName: String) {
-        let a = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: ["table": String(tableName.prefix(60))], serviceType: Self.serviceType)
+        let a = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: ["table": String(tableName.prefix(60)), "version": Wire.version], serviceType: Self.serviceType)
         a.delegate = self
         a.startAdvertisingPeer()
         advertiser = a
@@ -55,7 +57,7 @@ final class PeerNetwork: NSObject {
     }
 
     func invite(_ peer: MCPeerID) {
-        browser?.invitePeer(peer, to: session, withContext: nil, timeout: 20)
+        browser?.invitePeer(peer, to: session, withContext: Data(Wire.version.utf8), timeout: 20)
     }
 
     func send(_ data: Data, to peers: [MCPeerID]) {
@@ -89,8 +91,9 @@ extension PeerNetwork: MCSessionDelegate {
 
 extension PeerNetwork: MCNearbyServiceAdvertiserDelegate {
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
+        let compatible = context == Data(Wire.version.utf8)
         onMain {
-            let ok = self.shouldAccept?(peerID) ?? true
+            let ok = self.shouldAccept?(peerID, compatible) ?? compatible
             invitationHandler(ok, ok ? self.session : nil)
         }
     }
@@ -103,7 +106,8 @@ extension PeerNetwork: MCNearbyServiceAdvertiserDelegate {
 extension PeerNetwork: MCNearbyServiceBrowserDelegate {
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         let name = info?["table"] ?? "\(peerID.displayName)'s table"
-        onMain { self.onFound?(peerID, name) }
+        let compatible = info?["version"] == Wire.version
+        onMain { self.onFound?(FoundTable(peer: peerID, name: name, compatible: compatible)) }
     }
 
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {

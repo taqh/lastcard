@@ -258,6 +258,26 @@ struct WhotEngineTests {
         #expect(e.current == 3)
     }
 
+    @Test("Two Suspensions with two players come back round to you")
+    func suspensionComboWithTwoPlayers() throws {
+        var e = WhotEngine(seats: seats(2), settings: noLastCard, seed: 1)
+        e.rig(hands: [[c(.circle, 8, 1), c(.triangle, 8, 2), c(.cross, 5, 3)], [c(.square, 4, 5)]],
+              top: c(.circle, 7, 50), market: market(10))
+        try e.play(playerId: "p0", cardId: 1)
+        try e.play(playerId: "p0", cardId: 2)
+        #expect(e.current == 0)
+    }
+
+    @Test("House rules saved by 1.0 survive the update")
+    func settingsFromFirstRelease() throws {
+        let saved = #"{"mode":"classic","handSize":7,"defendPicks":false,"pickThree":true,"lastCardRule":false,"tenderWhenMarketEmpty":false,"rounds":5}"#
+        let settings = try JSONDecoder().decode(GameSettings.self, from: Data(saved.utf8))
+        #expect(settings.handSize == 7)
+        #expect(settings.rounds == 5)
+        #expect(!settings.lastCardRule)
+        #expect(settings.playMultiple)
+    }
+
     @Test("With combos off, one card ends the turn")
     func combosOff() throws {
         var settings = noLastCard

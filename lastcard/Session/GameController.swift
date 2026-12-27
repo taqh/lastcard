@@ -86,8 +86,12 @@ final class GameController: ObservableObject {
     func openTable() {
         role = .host
         let net = PeerNetwork(displayName: me.name)
-        net.shouldAccept = { [weak self] _ in
+        net.shouldAccept = { [weak self] player, compatible in
             guard let self, self.engine == nil, let l = self.lobby else { return false }
+            guard compatible else {
+                self.showToast("\(player.displayName) needs the newest Last Card to join")
+                return false
+            }
             return l.seats.count < 4
         }
         net.onState = { [weak self] peer, state in self?.hostPeerChanged(peer, state) }
@@ -206,10 +210,10 @@ final class GameController: ObservableObject {
         role = .client
         joinState = .browsing
         let net = PeerNetwork(displayName: me.name)
-        net.onFound = { [weak self] peer, name in
+        net.onFound = { [weak self] table in
             guard let self else { return }
-            self.foundTables.removeAll { $0.peer == peer }
-            self.foundTables.append(FoundTable(peer: peer, name: name))
+            self.foundTables.removeAll { $0.peer == table.peer }
+            self.foundTables.append(table)
         }
         net.onLost = { [weak self] peer in self?.foundTables.removeAll { $0.peer == peer } }
         net.onState = { [weak self] peer, state in self?.clientPeerChanged(peer, state) }
@@ -224,6 +228,10 @@ final class GameController: ObservableObject {
 
     func join(_ table: FoundTable) {
         guard role == .client, joinState == .browsing else { return }
+        guard table.compatible else {
+            notice = Notice(text: "\(table.name) has a different version of Last Card. You both need the newest one to play together.", fatal: false)
+            return
+        }
         hostPeer = table.peer
         joinState = .connecting(table.name)
         network?.invite(table.peer)
