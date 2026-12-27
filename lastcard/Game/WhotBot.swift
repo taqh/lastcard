@@ -4,6 +4,7 @@ nonisolated enum BotMove: Equatable {
     case play(cardId: Int, suit: Suit?)
     case market
     case lastCard
+    case finishCombo
 }
 
 /// A street-smart computer player. It only looks at the same snapshot a human would see.
@@ -11,10 +12,19 @@ nonisolated enum WhotBot {
     static func move<R: RandomNumberGenerator>(for s: TableSnapshot, rng: inout R) -> BotMove {
         guard s.isMyTurn else { return .market }
         let playable = s.hand.filter { s.playableIds.contains($0.id) }
+        if s.comboNumber != nil && playable.isEmpty { return .finishCombo }
         if playable.isEmpty { return .market }
 
         if s.settings.lastCardRule, s.hand.count == 2, let me = s.me, !me.calledLastCard {
             return .lastCard
+        }
+
+        if s.comboNumber != nil {
+            // Mid-combo: keep dumping the number, but hold back spare WHOTs.
+            if let card = playable.first, !(card.isWhot && s.comboCount >= 1) {
+                return .play(cardId: card.id, suit: card.isWhot ? bestSuit(in: s.hand, excluding: card.id, rng: &rng) : nil)
+            }
+            return .finishCombo
         }
 
         let myIndex = s.seats.firstIndex { $0.id == s.viewerId } ?? 0
@@ -51,16 +61,14 @@ nonisolated enum WhotBot {
         }
 
         guard let card = best else { return .market }
-        var suit: Suit?
-        if card.isWhot {
-            let rest = s.hand.filter { $0.id != card.id && !$0.isWhot }
-            let counts = Dictionary(grouping: rest, by: \.suit).mapValues(\.count)
-            if let top = counts.max(by: { $0.value < $1.value })?.key {
-                suit = top
-            } else {
-                suit = Suit.callable.randomElement(using: &rng) ?? .circle
-            }
-        }
-        return .play(cardId: card.id, suit: suit)
+        return .play(cardId: card.id, suit: card.isWhot ? bestSuit(in: s.hand, excluding: card.id, rng: &rng) : nil)
+    }
+
+    /// The shape the bot holds most of, so a WHOT call helps it next turn.
+    private static func bestSuit<R: RandomNumberGenerator>(in hand: [Card], excluding id: Int, rng: inout R) -> Suit {
+        let rest = hand.filter { $0.id != id && !$0.isWhot }
+        let counts = Dictionary(grouping: rest, by: \.suit).mapValues(\.count)
+        if let top = counts.max(by: { $0.value < $1.value })?.key { return top }
+        return Suit.callable.randomElement(using: &rng) ?? .circle
     }
 }

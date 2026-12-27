@@ -27,6 +27,17 @@ nonisolated struct PlayerState: Hashable {
 nonisolated enum EventKind: String, Codable, Hashable {
     case roundStart, played, holdOn, pickTwo, pickThree, defended, suspension, generalMarket, whot
     case market, picked, lastCard, forgotLastCard, checkUp, tender, reshuffle, botTookSeat
+    case combo
+}
+
+/// Cards of one number played in a single turn. Their powers add up and land together
+/// when the player finishes (or runs out of that number).
+nonisolated struct Combo: Codable, Hashable {
+    var number: Int
+    var cards: [Card] = []
+    var calledSuit: Suit?
+    /// The combo started as a defence against a Pick Two or Pick Three.
+    var defending = false
 }
 
 nonisolated struct GameEvent: Codable, Hashable, Identifiable {
@@ -88,6 +99,9 @@ nonisolated struct TableSnapshot: Codable, Hashable {
     var calledSuit: Suit?
     var pendingPick: Int
     var defendNumber: Int?
+    /// While the current player is playing several cards of one number, that number.
+    var comboNumber: Int?
+    var comboCount: Int
     var currentPlayerId: String
     var phase: GamePhase
     var round: Int
@@ -102,7 +116,7 @@ nonisolated struct TableSnapshot: Codable, Hashable {
 }
 
 nonisolated enum WhotError: Error, Equatable {
-    case notPlaying, notYourTurn, cardNotInHand, cannotPlayThat, mustCallSuit, unknownPlayer
+    case notPlaying, notYourTurn, cardNotInHand, cannotPlayThat, mustCallSuit, unknownPlayer, finishComboFirst
 }
 
 /// The authoritative Whot game. The host (or the solo game) owns one of these;
@@ -115,6 +129,7 @@ nonisolated struct WhotEngine {
     private(set) var calledSuit: Suit?
     private(set) var pendingPick = 0
     private(set) var defendNumber: Int?
+    private(set) var combo: Combo?
     private(set) var phase: GamePhase = .playing
     private(set) var round = 1
     private(set) var events: [GameEvent] = []
@@ -151,6 +166,7 @@ nonisolated struct WhotEngine {
         calledSuit = nil
         pendingPick = 0
         defendNumber = nil
+        combo = nil
         result = nil
         phase = .playing
         for i in players.indices {
@@ -193,6 +209,7 @@ nonisolated struct WhotEngine {
 
     func canPlay(_ card: Card, by p: Int) -> Bool {
         guard phase == .playing, p == current else { return false }
+        if let combo { return card.number == combo.number }
         if pendingPick > 0 {
             return settings.defendPicks && !card.isWhot && card.number == defendNumber
         }
@@ -224,45 +241,82 @@ nonisolated struct WhotEngine {
         calledSuit = nil
         let name = players[p].seat.name
 
+        var ongoing = combo ?? Combo(number: card.number, defending: pendingPick > 0)
+        ongoing.cards.append(card)
+        if card.isWhot { ongoing.calledSuit = suit }
+        combo = ongoing
+
         if players[p].hand.isEmpty {
             log(.played, "\(name) played \(card.label)", player: p, card: card)
+            combo = nil
             finishRound(winner: p, reason: .checkUp)
             return
         }
 
-        let downToOne = players[p].hand.count == 1
+        // Holding more of the same number? With the house rule on, the turn stays open.
+        if settings.playMultiple && players[p].hand.contains(where: { $0.number == card.number }) {
+            log(.played, "\(name) played \(card.label)", player: p, card: card)
+            return
+        }
+        resolveCombo(by: p)
+    }
+
+    /// Ends a combo early: the player has more of the number but chooses to stop.
+    mutating func finishCombo(playerId: String) throws {
+        guard phase == .playing else { throw WhotError.notPlaying }
+        guard let p = index(of: playerId) else { throw WhotError.unknownPlayer }
+        guard p == current else { throw WhotError.notYourTurn }
+        guard combo != nil else { return }
+        resolveCombo(by: p)
+    }
+
+    /// Applies the powers of every card played this turn, then passes the turn on.
+    private mutating func resolveCombo(by p: Int) {
+        guard let played = combo, let card = played.cards.last else { return }
+        combo = nil
+        let n = played.cards.count
+        let name = players[p].seat.name
         let nextName = players[(p + 1) % players.count].seat.name
+        let downToOne = players[p].hand.count == 1
+
+        if n > 1 {
+            log(.played, "\(name) played \(card.label)", player: p, card: card)
+            let what = card.isWhot ? "WHOTs" : "\(card.number)s"
+            log(.combo, "\(name) dropped \(n) \(what) in one go!", player: p, card: card, amount: n)
+        }
 
         switch card.power(pickThree: settings.pickThree) {
         case .whot:
-            let need = suit ?? .circle
+            let need = played.calledSuit ?? .circle
             calledSuit = need
             log(.whot, "\(name) played WHOT: I need \(need.name)!", player: p, card: card, suit: need)
             advance(1)
         case .holdOn:
             log(.holdOn, "\(name): Hold on! \(name) plays again", player: p, card: card)
         case .pickTwo, .pickThree:
-            let n = card.number == 2 ? 2 : 3
-            let defended = pendingPick > 0
-            pendingPick += n
+            let each = card.number == 2 ? 2 : 3
+            let total = each * n
+            pendingPick += total
             defendNumber = card.number
-            if defended {
+            if played.defending {
                 log(.defended, "\(name) defended! \(nextName) now faces Pick \(pendingPick)", player: p, card: card, amount: pendingPick)
             } else {
-                log(n == 2 ? .pickTwo : .pickThree, "\(name): Pick \(n == 2 ? "two" : "three")! \(nextName) picks \(n)", player: p, card: card, amount: n)
+                log(each == 2 ? .pickTwo : .pickThree, "\(name): Pick \(Self.words(total))! \(nextName) picks \(total)", player: p, card: card, amount: total)
             }
             advance(1)
         case .suspension:
-            log(.suspension, "\(name): Suspension! \(nextName) misses a turn", player: p, card: card)
-            advance(2)
+            let skipped = min(n, players.count - 1)
+            let who = skipped == 1 ? "\(nextName) misses a turn" : "the next \(skipped) players miss a turn"
+            log(.suspension, "\(name): Suspension! \(who)", player: p, card: card, amount: skipped)
+            advance(1 + n)
         case .generalMarket:
-            log(.generalMarket, "\(name): General market! Everybody picks one", player: p, card: card)
+            log(.generalMarket, n == 1 ? "\(name): General market! Everybody picks one" : "\(name): General market ×\(n)! Everybody picks \(n)", player: p, card: card, amount: n)
             for k in 1..<players.count {
-                draw(1, for: (p + k) % players.count)
+                draw(n, for: (p + k) % players.count)
                 if phase != .playing { return }
             }
         case .none:
-            log(.played, "\(name) played \(card.label)", player: p, card: card)
+            if n == 1 { log(.played, "\(name) played \(card.label)", player: p, card: card) }
             advance(1)
         }
 
@@ -274,11 +328,22 @@ nonisolated struct WhotEngine {
         players[p].calledLastCard = false
     }
 
+    private static func words(_ n: Int) -> String {
+        switch n {
+        case 2: return "two"
+        case 3: return "three"
+        case 4: return "four"
+        case 6: return "six"
+        default: return "\(n)"
+        }
+    }
+
     /// Go to market: pick one card, or take the pending Pick Two / Pick Three. Either way the turn ends.
     mutating func goMarket(playerId: String) throws {
         guard phase == .playing else { throw WhotError.notPlaying }
         guard let p = index(of: playerId) else { throw WhotError.unknownPlayer }
         guard p == current else { throw WhotError.notYourTurn }
+        guard combo == nil else { throw WhotError.finishComboFirst }
         let name = players[p].seat.name
         if pendingPick > 0 {
             let n = pendingPick
@@ -351,6 +416,7 @@ nonisolated struct WhotEngine {
     }
 
     private mutating func finishRound(winner w: Int, reason: RoundEnd) {
+        combo = nil
         pendingPick = 0
         defendNumber = nil
         players[w].roundWins += 1
@@ -420,6 +486,8 @@ nonisolated struct WhotEngine {
             calledSuit: calledSuit,
             pendingPick: pendingPick,
             defendNumber: defendNumber,
+            comboNumber: combo?.number,
+            comboCount: combo?.cards.count ?? 0,
             currentPlayerId: players[current].seat.id,
             phase: phase,
             round: round,
@@ -443,6 +511,7 @@ nonisolated struct WhotEngine {
         calledSuit = nil
         pendingPick = 0
         defendNumber = nil
+        combo = nil
         phase = .playing
         result = nil
     }

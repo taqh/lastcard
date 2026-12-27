@@ -35,9 +35,11 @@ One Mac taps **Host a table** and picks the rules. Everyone else taps **Join a t
 | **14** General Market | Everyone else picks 1, you play again |
 | **20** WHOT | Wild: call the shape you need |
 
+**Combos** (house rule, on by default): holding several cards of one number? Play them all in the same turn, in any shape, and tap **Done** (D) whenever you want to stop. Specials add up: two Pick Twos make Pick Four.
+
 Call **Last Card** (L) when you're down to two cards or pick two. When the market runs out it's **Tender**: lowest count wins (Stars count double, WHOT counts 20). Full rules are in the app.
 
-Shortcuts: **M** market · **L** last card · **1–5** pick a shape after a WHOT.
+Shortcuts: **M** market · **D** done with a combo · **L** last card · **1–5** pick a shape after a WHOT.
 
 ## Development
 

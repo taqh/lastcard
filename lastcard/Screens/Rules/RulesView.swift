@@ -74,6 +74,11 @@ struct RulesContent: View {
                 SpecialRow(card: card(.whot, 20), title: "20 · WHOT", text: "Wild. Play it on anything (except an incoming Pick Two) and call the shape you need. The next player must play that shape or another WHOT.")
             }
 
+            RuleSection(title: "Combos (house rule, on by default)", icon: "square.stack.3d.up.fill") {
+                Text("Holding more than one card of the same number? Play them **one after the other in the same turn**, in any shape: a 12 Star, then a 12 Square, then a 12 Circle. Stop whenever you like with **Done** (or press D).")
+                Text("Specials add up and land together when you finish: two Pick Twos make Pick Four, two Suspensions skip two players, two General Markets make everybody pick two. A combo of 2s can also defend a Pick Two.")
+            }
+
             RuleSection(title: "Last card and Check Up", icon: "megaphone.fill") {
                 Text("When you're down to **two cards**, tap **Last card!** (or press L) before you play. Get down to one card without calling it and you **pick two** as punishment.")
                 Text("Play your final card and it's **Check Up!** You win the round.")
@@ -107,7 +112,7 @@ struct RulesContent: View {
             }
 
             RuleSection(title: "Shortcuts", icon: "keyboard") {
-                Text("**M** go to market · **L** last card · **1 to 5** pick a shape after a WHOT · **Esc** cancel")
+                Text("**M** go to market · **D** done with a combo · **L** last card · **1 to 5** pick a shape after a WHOT · **Esc** cancel")
             }
         }
         .foregroundStyle(.white)

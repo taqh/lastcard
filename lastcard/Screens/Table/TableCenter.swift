@@ -142,6 +142,9 @@ struct StatusLine: View {
         let s = snapshot
         guard s.phase == .playing else { return " " }
         guard s.isMyTurn else { return "\(s.currentSeat?.name ?? "Someone") is playing…" }
+        if let n = s.comboNumber {
+            return "Combo! Play another \(n), or tap Done (\(s.comboCount) down so far)"
+        }
         if s.pendingPick > 0 {
             if !s.playableIds.isEmpty { return "Pick \(s.pendingPick) is coming for you! Defend with a \(s.defendNumber ?? 2) or go to market" }
             return "Ouch. Go to market and pick \(s.pendingPick)"

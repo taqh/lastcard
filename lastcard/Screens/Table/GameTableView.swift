@@ -32,6 +32,8 @@ struct GameTableView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 16)
 
+                TurnGlow(active: s.isMyTurn)
+
                 if let b = game.banner {
                     BannerView(banner: b)
                         .id(b.id)
@@ -79,7 +81,9 @@ struct GameTableView: View {
             return
         }
         guard s.playableIds.contains(card.id) else {
-            if s.pendingPick > 0 {
+            if let n = s.comboNumber {
+                game.showToast("You're on a combo of \(n)s. Play another \(n) or tap Done")
+            } else if s.pendingPick > 0 {
                 game.showToast(s.settings.defendPicks ? "Defend with a \(s.defendNumber ?? 2), or go to market" : "Go to market and pick \(s.pendingPick)")
             } else if let need = s.calledSuit {
                 game.showToast("The table needs \(need.name). Play one, a WHOT, or go to market")
@@ -181,6 +185,12 @@ struct GameTableView: View {
             }
             Spacer()
             ReactionStrip { game.react($0) }
+            if game.role != .solo, s.phase == .playing, !s.isMyTurn, let current = s.currentSeat, !current.isBot {
+                Button { game.nudge() } label: { Label("Nudge \(current.name)", systemImage: "bell.fill") }
+                    .buttonStyle(ChunkyButtonStyle(color: .white.opacity(0.14), textColor: .white))
+                    .disabled(game.nudgeCoolingDown)
+                    .help("Remind them it's their turn")
+            }
             Spacer()
             if s.settings.lastCardRule {
                 Button { game.callLastCard() } label: { Label("Last card!", systemImage: "megaphone.fill") }
@@ -189,13 +199,41 @@ struct GameTableView: View {
                     .keyboardShortcut("l", modifiers: [])
                     .help("Shortcut: L")
             }
-            Button { game.goMarket() } label: {
-                Label(s.pendingPick > 0 && s.isMyTurn ? "Pick \(s.pendingPick)" : "Go to market", systemImage: "cart.fill")
+            if s.isMyTurn, s.comboNumber != nil {
+                Button { game.finishCombo() } label: {
+                    Label("Done (\(s.comboCount) played)", systemImage: "checkmark.circle.fill")
+                }
+                .buttonStyle(ChunkyButtonStyle(color: Theme.teal, textColor: .white))
+                .keyboardShortcut("d", modifiers: [])
+                .help("Shortcut: D")
+            } else {
+                Button { game.goMarket() } label: {
+                    Label(s.pendingPick > 0 && s.isMyTurn ? "Pick \(s.pendingPick)" : "Go to market", systemImage: "cart.fill")
+                }
+                .buttonStyle(ChunkyButtonStyle())
+                .disabled(!s.isMyTurn)
+                .keyboardShortcut("m", modifiers: [])
+                .help("Shortcut: M")
             }
-            .buttonStyle(ChunkyButtonStyle())
-            .disabled(!s.isMyTurn)
-            .keyboardShortcut("m", modifiers: [])
-            .help("Shortcut: M")
         }
+    }
+}
+
+/// A pulsing gold frame around the whole table while it's your turn.
+struct TurnGlow: View {
+    let active: Bool
+    @State private var pulse = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(Theme.gold, lineWidth: pulse ? 10 : 5)
+            .shadow(color: Theme.gold.opacity(0.8), radius: pulse ? 24 : 10)
+            .opacity(active ? (pulse ? 0.95 : 0.55) : 0)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.3), value: active)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+            }
     }
 }

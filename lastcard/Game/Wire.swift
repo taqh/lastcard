@@ -21,7 +21,10 @@ nonisolated enum ClientMessage: Codable, Hashable {
     case play(cardId: Int, suit: Suit?)
     case market
     case lastCard
+    case finishCombo
     case react(String)
+    /// Poke the player whose turn it is.
+    case nudge
     case leave
 }
 
@@ -30,6 +33,7 @@ nonisolated enum HostMessage: Codable, Hashable {
     case lobby(LobbyState)
     case table(TableSnapshot)
     case reaction(playerId: String, text: String)
+    case nudge(fromId: String, toId: String)
     case tableFull
     case closed(String)
 }
