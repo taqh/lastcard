@@ -47,6 +47,8 @@ One Xcode project (`lastcard.xcodeproj`, scheme `LastCard`), SwiftUI, macOS 14 o
 xcodebuild -project lastcard.xcodeproj -scheme LastCard -destination 'platform=macOS' test
 ./scripts/make-dmg.sh              # universal, ad-hoc signed → dist/LastCard.dmg
 ./scripts/snapshot-screens.sh out  # every screen and the app icon as PNGs
+./scripts/make-art.sh              # redraw the app icon and the DMG window's art
+./scripts/dmg/save-layout.sh       # save where Finder puts things in the DMG window
 ```
 
 ```

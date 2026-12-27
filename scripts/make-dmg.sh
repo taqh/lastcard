@@ -85,7 +85,12 @@ fi
 rm -rf dist
 mkdir -p dist/dmg
 cp -R "$app" dist/dmg/
-ln -s /Applications dist/dmg/Applications
+# Applications looks like a pile of cards. An alias, because a symlink can't have its own icon.
+osascript -l JavaScript scripts/dmg/make-alias.js /Applications dist/dmg/Applications
+osascript -l JavaScript scripts/dmg/set-icon.js dist/dmg/Applications scripts/dmg/pile.icns
+mkdir dist/dmg/.background
+cp scripts/dmg/background.tiff dist/dmg/.background/
+cp scripts/dmg/DS_Store dist/dmg/.DS_Store
 hdiutil create -volname "Last Card" -srcfolder dist/dmg -ov -format UDZO dist/LastCard.dmg
 rm -rf dist/dmg
 
