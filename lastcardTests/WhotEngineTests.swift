@@ -120,12 +120,13 @@ struct WhotEngineTests {
     @Test("Forgetting Last Card costs two cards")
     func forgottenLastCard() throws {
         var e = WhotEngine(seats: seats(2), settings: .classic, seed: 1)
-        e.rig(hands: [[c(.circle, 3, 1), c(.star, 3, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
+        // Two different numbers, so this is never a combo.
+        e.rig(hands: [[c(.circle, 3, 1), c(.star, 4, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
         try e.play(playerId: "p0", cardId: 1)
         #expect(e.players[0].hand.count == 3)
 
         var f = WhotEngine(seats: seats(2), settings: .classic, seed: 1)
-        f.rig(hands: [[c(.circle, 3, 1), c(.star, 3, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
+        f.rig(hands: [[c(.circle, 3, 1), c(.star, 4, 2)], [c(.square, 4, 3)]], top: c(.circle, 7, 50), market: market(10))
         try f.callLastCard(playerId: "p0")
         try f.play(playerId: "p0", cardId: 1)
         #expect(f.players[0].hand.count == 1)
