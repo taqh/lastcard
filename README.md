@@ -14,10 +14,8 @@
 
 ## Install
 
-1. Download **LastCard.dmg** from [Releases](../../releases/latest) (or the latest [build run](../../actions/workflows/build.yml)'s artifacts), open it and drag **LastCard** into **Applications**.
-2. The DMG build is ad-hoc signed, not notarized, so macOS blocks the first launch. Either:
-   - open it once, then **System Settings → Privacy & Security → Open Anyway**, or
-   - run `xattr -dr com.apple.quarantine /Applications/LastCard.app` in Terminal.
+1. Download **LastCard.dmg** from [Releases](../../releases/latest), open it and drag **LastCard** into **Applications**.
+2. Open it, and click **Open** if macOS says it was downloaded from the internet. Releases are notarized by Apple.
 3. Click **Allow** when macOS asks to find devices on your local network.
 
 Needs macOS 14 Sonoma or newer (Apple Silicon or Intel).
@@ -62,11 +60,17 @@ lastcard/
 lastcardTests/  rules tests (bots play 600 full games) and screen snapshots
 ```
 
-GitHub Actions runs the tests and builds the DMG on every push to `main`, and attaches it to any GitHub Release you publish.
+GitHub Actions runs the tests and builds an ad-hoc signed DMG on every push to `main`. Pushing a version tag publishes a release.
 
-### Notarized builds
+### Releasing
 
-Without signing secrets, CI builds an ad-hoc signed DMG. Add these five repository secrets (Settings → Secrets and variables → Actions) and every build on `main` is signed with the team's Developer ID, notarized by Apple and stapled, so it opens with no warning:
+```sh
+git tag v1.0 && git push origin v1.0
+```
+
+CI runs the tests, builds the DMG with that version number, signs it with the team's Developer ID, has Apple notarize it, and publishes a GitHub Release with it attached. To try the signing without releasing, run the **Build** workflow by hand from the Actions tab.
+
+This needs five repository secrets (Settings → Secrets and variables → Actions). A release fails without them:
 
 | Secret | What goes in it |
 | --- | --- |

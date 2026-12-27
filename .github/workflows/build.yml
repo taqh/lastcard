@@ -3,9 +3,8 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +12,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
@@ -43,13 +42,18 @@ jobs:
 
       - name: Set up Developer ID signing
         id: signing
-        if: github.event_name != 'pull_request'
+        # Only releases and manual runs touch the certificate.
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
         run: |
           if [ -z "$MACOS_CERTIFICATE_P12" ] || [ -z "$NOTARY_KEY_P8" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              echo "::error::A release must be notarized. Add the signing secrets listed in the README."
+              exit 1
+            fi
             echo "No signing secrets yet, so this build stays ad-hoc signed."
             echo "notarize=0" >> "$GITHUB_OUTPUT"
             exit 0
@@ -79,8 +83,7 @@ jobs:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
-          if [ -n "$TAG" ]; then export VERSION="${TAG#v}"; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
           BUILD="$GITHUB_RUN_NUMBER" ./scripts/make-dmg.sh
 
       - uses: actions/upload-artifact@v4
@@ -88,11 +91,17 @@ jobs:
           name: LastCard-dmg
           path: dist/LastCard.dmg
 
-      - name: Attach the DMG to the release
-        if: github.event_name == 'release'
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/LastCard.dmg --clobber
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/LastCard.dmg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/LastCard.dmg \
+              --verify-tag --generate-notes --title "Last Card ${GITHUB_REF_NAME#v}"
+          fi
 
       - name: Remove the signing keychain
         if: always() && steps.signing.outputs.keychain != ''
