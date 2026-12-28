@@ -295,6 +295,17 @@ nonisolated struct WhotEngine {
             log(.holdOn, "\(name): Hold on! \(name) plays again", player: p, card: card)
         case .pickTwo, .pickThree:
             let each = card.number == 2 ? 2 : 3
+            if played.defending && settings.defend == .block {
+                // The first card cancels the pick. Any more in the combo are fresh picks for the next player.
+                let fresh = each * (n - 1)
+                pendingPick = fresh
+                defendNumber = fresh > 0 ? card.number : nil
+                let what = each == 2 ? "Pick Two" : "Pick Three"
+                let rest = fresh > 0 ? " \(nextName) now faces Pick \(Self.words(fresh))" : " \(nextName) plays on"
+                log(.defended, "\(name) blocked the \(what)!" + rest, player: p, card: card, amount: fresh)
+                advance(1)
+                break
+            }
             let total = each * n
             pendingPick += total
             defendNumber = card.number

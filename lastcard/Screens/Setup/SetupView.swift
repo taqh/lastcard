@@ -93,12 +93,19 @@ struct ModePicker: View {
 struct HouseRulesEditor: View {
     @Binding var settings: GameSettings
 
+    static func defendHint(_ rule: DefendRule) -> String {
+        switch rule {
+        case .off: return "No defending. A Pick Two means you pick."
+        case .block: return "Your 2 cancels it, and the next player plays on."
+        case .stack: return "Your 2 passes it on: the next player faces Pick Four."
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("HOUSE RULES").font(Theme.rounded(12, .heavy)).tracking(3).foregroundStyle(Theme.gold)
             HStack(alignment: .top, spacing: 40) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle("Defend Pick Two with a 2 (stacking)", isOn: $settings.defendPicks)
                     Toggle("5 is Pick Three", isOn: $settings.pickThree)
                     Toggle("Must call Last Card or pick two", isOn: $settings.lastCardRule)
                     Toggle("Tender when the market finishes", isOn: $settings.tenderWhenMarketEmpty)
@@ -107,6 +114,16 @@ struct HouseRulesEditor: View {
                 .toggleStyle(.switch)
                 VStack(alignment: .leading, spacing: 14) {
                     Stepper("Cards each: \(settings.handSize)", value: $settings.handSize, in: 3...8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Picker("Defend Pick Two with a 2", selection: $settings.defend) {
+                            ForEach(DefendRule.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 300)
+                        Text(Self.defendHint(settings.defend))
+                            .font(Theme.rounded(12, .medium))
+                            .foregroundStyle(.white.opacity(0.65))
+                    }
                     Picker("Rounds", selection: $settings.rounds) {
                         Text("1 round").tag(1)
                         Text("Best of 3").tag(3)

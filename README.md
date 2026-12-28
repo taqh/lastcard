@@ -4,7 +4,7 @@
 
 - **Play vs Computer** against bots with opinions (Mama Put, Oga Landlord, Aunty Nkechi…)
 - **Host or join a table**: 2 to 4 Macs over the same Wi-Fi, or just sitting next to each other (MultipeerConnectivity, no server, no accounts)
-- **Three modes**: Classic, Quick Fire and Owambe, plus house rules you can toggle (defend/stacking, 5 = Pick Three, Last Card rule, Tender, hand size, best of 3/5)
+- **Three modes**: Classic, Quick Fire and Owambe, plus house rules you can toggle (defend: off, block or stack, 5 = Pick Three, Last Card rule, Tender, hand size, best of 3/5)
 - **A how-to-play page** in the app
 - Big animated call-outs, a hype-man voice, reactions (😂 🔥 Wahala! Oya!) and confetti when you win
 
@@ -29,7 +29,7 @@ One Mac taps **Host a table** and picks the rules. Everyone else taps **Join a t
 | Card | Power |
 | --- | --- |
 | **1** Hold On | Play again |
-| **2** Pick Two | Next player picks 2 and misses their turn (defend with your own 2 if stacking is on) |
+| **2** Pick Two | Next player picks 2 and misses their turn (with Defend on, your own 2 blocks it or stacks it onto the next player) |
 | **5** Pick Three | House rule: same, but 3 |
 | **8** Suspension | Next player is skipped |
 | **14** General Market | Everyone else picks 1, you play again |

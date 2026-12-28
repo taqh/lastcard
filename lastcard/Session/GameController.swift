@@ -555,9 +555,12 @@ final class GameController: ObservableObject {
             let suit = ev.suit ?? .circle
             b = Banner(title: "I NEED \(suit.name.uppercased())!", subtitle: "\(name) played WHOT", color: Theme.color(for: suit), suit: suit)
             SoundBoard.shared.say("I need \(suit.name)!")
+        case .defended where ev.amount == 0:
+            b = Banner(title: "BLOCKED!", subtitle: ev.text, color: Theme.purple, suit: nil)
+            SoundBoard.shared.say("Blocked!")
         case .defended:
-            b = Banner(title: "DEFENDED!", subtitle: ev.text, color: Theme.purple, suit: nil)
-            SoundBoard.shared.say("Defended! Pick \(ev.amount ?? 4)!")
+            b = Banner(title: ev.text.contains("blocked") ? "BLOCKED!" : "DEFENDED!", subtitle: ev.text, color: Theme.purple, suit: nil)
+            SoundBoard.shared.say(ev.text.contains("blocked") ? "Blocked! Pick \(Self.spelled(ev.amount ?? 2))!" : "Defended! Pick \(ev.amount ?? 4)!")
         case .pickTwo, .pickThree:
             let n = ev.amount ?? (ev.kind == .pickTwo ? 2 : 3)
             b = Banner(title: "PICK \(Self.spelled(n).uppercased())!", subtitle: ev.text, color: Theme.wine, suit: nil)

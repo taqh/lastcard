@@ -67,8 +67,8 @@ struct RulesContent: View {
 
             RuleSection(title: "Special cards", icon: "sparkles") {
                 SpecialRow(card: card(.circle, 1), title: "1 · Hold On", text: "You play again straight away. No follow-up? Go to market.")
-                SpecialRow(card: card(.triangle, 2), title: "2 · Pick Two", text: "The next player picks two cards and loses their turn. With **Defend** on, they can block it by playing their own 2, and the next person then faces Pick Four, and so on.")
-                SpecialRow(card: card(.star, 5), title: "5 · Pick Three (house rule)", text: "Same idea with three cards. Turn it on in House Rules or play Owambe mode.", pickThree: true)
+                SpecialRow(card: card(.triangle, 2), title: "2 · Pick Two", text: "The next player picks two cards and loses their turn. With **Defend** set to **Block**, they can play their own 2 to cancel it. With **Stack**, their 2 passes it on and the next person faces Pick Four, and so on.")
+                SpecialRow(card: card(.star, 5), title: "5 · Pick Three (house rule)", text: "Same idea with three cards, and Defend works the same way with a 5. Turn it on in House Rules or play Owambe mode.", pickThree: true)
                 SpecialRow(card: card(.cross, 8), title: "8 · Suspension", text: "The next player is skipped. With two players, that means you go again.")
                 SpecialRow(card: card(.square, 14), title: "14 · General Market", text: "Everybody else picks one card from the market, and you play again.")
                 SpecialRow(card: card(.whot, 20), title: "20 · WHOT", text: "Wild. Play it on anything (except an incoming Pick Two) and call the shape you need. The next player must play that shape or another WHOT.")

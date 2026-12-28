@@ -172,6 +172,7 @@ struct WhotEngineTests {
             var settings = configs[game % configs.count]
             settings.tenderWhenMarketEmpty = game % 2 == 0
             settings.playMultiple = game % 4 != 1
+            if game % 5 == 2 { settings.defend = .block }
             let players = seats(2 + game % 3).map { seat -> Seat in
                 var s = seat
                 s.isBot = true
@@ -276,6 +277,21 @@ struct WhotEngineTests {
         #expect(settings.rounds == 5)
         #expect(!settings.lastCardRule)
         #expect(settings.playMultiple)
+        #expect(settings.defend == .off)
+    }
+
+    @Test("Defend saved as on by 1.1 loads as Stack, and both keys are written")
+    func defendFromOlderRelease() throws {
+        let saved = #"{"mode":"classic","handSize":6,"defendPicks":true,"pickThree":false,"lastCardRule":true,"tenderWhenMarketEmpty":true,"playMultiple":true,"rounds":1}"#
+        let settings = try JSONDecoder().decode(GameSettings.self, from: Data(saved.utf8))
+        #expect(settings.defend == .stack)
+
+        var block = GameSettings.classic
+        block.defend = .block
+        let json = try #require(String(data: JSONEncoder().encode(block), encoding: .utf8))
+        #expect(json.contains(#""defend":"block""#))
+        #expect(json.contains(#""defendPicks":true"#))
+        #expect(try JSONDecoder().decode(GameSettings.self, from: Data(json.utf8)) == block)
     }
 
     @Test("With combos off, one card ends the turn")
@@ -299,5 +315,46 @@ struct WhotEngineTests {
         try e.play(playerId: "p0", cardId: 2)
         #expect(e.result?.winnerId == "p0")
         #expect(e.result?.reason == .checkUp)
+    }
+
+    // MARK: Block
+
+    private var blocking: GameSettings {
+        var s = GameSettings.classic
+        s.defend = .block
+        s.lastCardRule = false
+        return s
+    }
+
+    @Test("With Block, a 2 cancels a Pick Two and the next player plays on")
+    func blockCancelsPick() throws {
+        var e = WhotEngine(seats: seats(3), settings: blocking, seed: 1)
+        e.rig(hands: [[c(.circle, 2, 1), c(.star, 3, 2)], [c(.triangle, 2, 3), c(.cross, 5, 4)], [c(.triangle, 9, 5), c(.star, 1, 6)]],
+              top: c(.circle, 7, 50), market: market(10))
+        try e.play(playerId: "p0", cardId: 1)
+        #expect(e.pendingPick == 2)
+        try e.play(playerId: "p1", cardId: 3)
+        #expect(e.pendingPick == 0)
+        #expect(e.current == 2)
+        #expect(e.events.last?.kind == .defended)
+        #expect(e.events.last?.amount == 0)
+        // No pick waiting: the next player just matches the 2 of Triangles.
+        #expect(e.canPlay(c(.triangle, 9, 5), by: 2))
+        try e.play(playerId: "p2", cardId: 5)
+        #expect(e.players[2].hand.count == 1)
+    }
+
+    @Test("With Block, extra 2s in a combo are a fresh Pick Two")
+    func blockComboAddsFreshPick() throws {
+        var e = WhotEngine(seats: seats(3), settings: blocking, seed: 1)
+        e.rig(hands: [[c(.circle, 2, 1), c(.star, 3, 2)], [c(.triangle, 2, 3), c(.square, 2, 4), c(.cross, 5, 7)], [c(.triangle, 9, 5), c(.star, 1, 6)]],
+              top: c(.circle, 7, 50), market: market(10))
+        try e.play(playerId: "p0", cardId: 1)
+        try e.play(playerId: "p1", cardId: 3)
+        try e.play(playerId: "p1", cardId: 4)
+        #expect(e.pendingPick == 2)
+        #expect(e.current == 2)
+        try e.goMarket(playerId: "p2")
+        #expect(e.players[2].hand.count == 4)
     }
 }

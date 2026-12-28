@@ -41,12 +41,32 @@ nonisolated enum GameMode: String, Codable, CaseIterable, Identifiable, Hashable
     }
 }
 
+/// What happens when someone answers a Pick Two (or Pick Three) with their own.
+nonisolated enum DefendRule: String, Codable, CaseIterable, Identifiable, Hashable {
+    /// No defending: you pick.
+    case off
+    /// Your card cancels the pick, and the next player plays normally.
+    case block
+    /// Your card passes the pick on, bigger: the next player faces Pick Four, and so on.
+    case stack
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .block: return "Block"
+        case .stack: return "Stack"
+        }
+    }
+}
+
 nonisolated struct GameSettings: Codable, Hashable {
     var mode: GameMode
     /// Cards dealt to each player.
     var handSize: Int
-    /// A Pick Two (or Pick Three) can be blocked by playing another of the same number, passing the pile on.
-    var defendPicks: Bool
+    /// Whether a Pick Two (or Pick Three) can be answered with another of the same number, and what that does.
+    var defend: DefendRule
     /// 5s act as Pick Three.
     var pickThree: Bool
     /// Going down to one card without calling "Last card!" costs you two cards.
@@ -58,10 +78,10 @@ nonisolated struct GameSettings: Codable, Hashable {
     /// Rounds in a match (1, 3 or 5). The match ends early once someone has a majority of wins.
     var rounds: Int
 
-    init(mode: GameMode, handSize: Int, defendPicks: Bool, pickThree: Bool, lastCardRule: Bool, tenderWhenMarketEmpty: Bool, playMultiple: Bool = true, rounds: Int) {
+    init(mode: GameMode, handSize: Int, defend: DefendRule, pickThree: Bool, lastCardRule: Bool, tenderWhenMarketEmpty: Bool, playMultiple: Bool = true, rounds: Int) {
         self.mode = mode
         self.handSize = handSize
-        self.defendPicks = defendPicks
+        self.defend = defend
         self.pickThree = pickThree
         self.lastCardRule = lastCardRule
         self.tenderWhenMarketEmpty = tenderWhenMarketEmpty
@@ -69,9 +89,12 @@ nonisolated struct GameSettings: Codable, Hashable {
         self.rounds = rounds
     }
 
-    static let classic = GameSettings(mode: .classic, handSize: 6, defendPicks: true, pickThree: false, lastCardRule: true, tenderWhenMarketEmpty: true, rounds: 1)
-    static let quickFire = GameSettings(mode: .quickFire, handSize: 4, defendPicks: false, pickThree: false, lastCardRule: false, tenderWhenMarketEmpty: true, rounds: 1)
-    static let owambe = GameSettings(mode: .owambe, handSize: 7, defendPicks: true, pickThree: true, lastCardRule: true, tenderWhenMarketEmpty: false, rounds: 3)
+    /// Defending of either kind is on.
+    var defendPicks: Bool { defend != .off }
+
+    static let classic = GameSettings(mode: .classic, handSize: 6, defend: .stack, pickThree: false, lastCardRule: true, tenderWhenMarketEmpty: true, rounds: 1)
+    static let quickFire = GameSettings(mode: .quickFire, handSize: 4, defend: .off, pickThree: false, lastCardRule: false, tenderWhenMarketEmpty: true, rounds: 1)
+    static let owambe = GameSettings(mode: .owambe, handSize: 7, defend: .stack, pickThree: true, lastCardRule: true, tenderWhenMarketEmpty: false, rounds: 3)
 
     /// Clamp values that could come from an older or hand-edited save.
     var sanitized: GameSettings {
@@ -83,7 +106,11 @@ nonisolated struct GameSettings: Codable, Hashable {
 
     var summary: String {
         var parts = ["\(handSize) cards"]
-        if defendPicks { parts.append("defend on") }
+        switch defend {
+        case .off: break
+        case .block: parts.append("defend: block")
+        case .stack: parts.append("defend: stack")
+        }
         if pickThree { parts.append("5 = Pick Three") }
         if lastCardRule { parts.append("Last Card rule") }
         if playMultiple { parts.append("combos") }
@@ -94,18 +121,42 @@ nonisolated struct GameSettings: Codable, Hashable {
 }
 
 nonisolated extension GameSettings {
-    /// House rules saved by 1.0 have no `playMultiple`.
+    private enum CodingKeys: String, CodingKey {
+        case mode, handSize, defend, defendPicks, pickThree, lastCardRule, tenderWhenMarketEmpty, playMultiple, rounds
+    }
+
+    /// House rules saved by 1.0 have no `playMultiple`, and 1.0 and 1.1 have only `defendPicks` (on meant Stack).
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let defend: DefendRule
+        if let saved = try c.decodeIfPresent(DefendRule.self, forKey: .defend) {
+            defend = saved
+        } else {
+            defend = try c.decode(Bool.self, forKey: .defendPicks) ? .stack : .off
+        }
         self.init(
             mode: try c.decode(GameMode.self, forKey: .mode),
             handSize: try c.decode(Int.self, forKey: .handSize),
-            defendPicks: try c.decode(Bool.self, forKey: .defendPicks),
+            defend: defend,
             pickThree: try c.decode(Bool.self, forKey: .pickThree),
             lastCardRule: try c.decode(Bool.self, forKey: .lastCardRule),
             tenderWhenMarketEmpty: try c.decode(Bool.self, forKey: .tenderWhenMarketEmpty),
             playMultiple: try c.decodeIfPresent(Bool.self, forKey: .playMultiple) ?? true,
             rounds: try c.decode(Int.self, forKey: .rounds)
         )
+    }
+
+    /// Also writes `defendPicks`, so a 1.1 Mac at the same table can still read the rules.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(mode, forKey: .mode)
+        try c.encode(handSize, forKey: .handSize)
+        try c.encode(defend, forKey: .defend)
+        try c.encode(defendPicks, forKey: .defendPicks)
+        try c.encode(pickThree, forKey: .pickThree)
+        try c.encode(lastCardRule, forKey: .lastCardRule)
+        try c.encode(tenderWhenMarketEmpty, forKey: .tenderWhenMarketEmpty)
+        try c.encode(playMultiple, forKey: .playMultiple)
+        try c.encode(rounds, forKey: .rounds)
     }
 }
